@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Love Heart</title>
+<style>
+html,body{margin:0;height:100%;background:#060208;overflow:hidden}
+canvas{display:block;margin:auto;width:min(100vw,100vh);height:min(100vw,100vh);position:absolute;inset:0}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A heart made of I love you in 20 languages"></canvas>
+<!-- Web version of love_heart.py by Poorna's Tech Talk -->
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const dpr=Math.min(devicePixelRatio||1,3);
+cv.width=cv.height=800*dpr;
+const PHRASES=["I love you","Seni seviyorum","Te amo","Je t'aime","Ich liebe dich","Ti amo","Eu te amo","Я тебя люблю","사랑해","愛してる","我爱你","मैं तुमसे प्यार करता हूँ","Σ' αγαπώ","Ik hou van jou","Jag älskar dig","Kocham cię","ฉันรักเธอ","Anh yêu em","Aku cinta kamu","Я тебе кохаю"];
+const SIZES=[12,13.3,14.7,16],SC=21,OY=20;
+const font=s=>`bold ${s}px Arial, sans-serif`;
+const poly=Array.from({length:720},(_,i)=>{const a=2*Math.PI*i/720;
+ return [16*Math.sin(a)**3*SC,(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*SC+OY]});
+const ys=poly.map(p=>p[1]),YMAX=Math.max(...ys),YMIN=Math.min(...ys),CY=(YMAX+YMIN)/2;
+function spans(y){const xs=[];poly.forEach(([x1,y1],i)=>{const [x2,y2]=poly[(i+1)%720];
+ if((y1<=y&&y<y2)||(y2<=y&&y<y1))xs.push(x1+(y-y1)*(x2-x1)/(y2-y1))});
+ xs.sort((a,b)=>a-b);const r=[];for(let i=0;i+1<xs.length;i+=2)r.push([xs[i],xs[i+1]]);return r}
+let queue=[];
+function next(){if(!queue.length)queue=[...PHRASES].sort(()=>Math.random()-.5);return queue.pop()}
+const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const rgb=(c,a)=>`rgba(${c.map(v=>Math.min(255,v|0))},${a})`;
+const LINES=["love you","maryoumtyy"],MS=54,MY=45;
+g.font=font(MS);
+const BW=Math.max(...LINES.map(l=>g.measureText(l).width))/2+16,BH=66;
+const msg=LINES.flatMap((line,n)=>{g.font=font(MS);const W=g.measureText(line).width;
+ return [...line].map((ch,i)=>({text:ch,size:MS,y:n?-30:30,dx:Math.random()*20-10,
+  x:-W/2+g.measureText(line.slice(0,i)).width+g.measureText(ch).width/2,
+  c:mix([230,13,36],[250,26,41],Math.random())})).filter(l=>l.text!==" ")});
+function build(){
+ const all=[],H=23;
+ for(let y=YMAX-H/2;y>YMIN+H/2;y-=H){
+  for(const a of spans(y+H/2))for(const b of spans(y-H/2)){
+   const L=Math.max(a[0],b[0]),R=Math.min(a[1],b[1]);
+   for(let [lo,hi] of [[L,R]]){
+   if(hi-lo<=14)continue;
+   const outerL=lo===L,outerR=hi===R;
+   lo+=4;hi-=4;let cur=lo+Math.random()*8;const line=[];
+   for(;;){let fit;
+    for(let k=0;k<10&&!fit;k++){const text=next(),size=SIZES[Math.random()*4|0];
+     g.font=font(size);const w=g.measureText(text).width;
+     if(cur+w<=hi)fit={x:cur+w/2,y,text,size,w}}
+    if(!fit)break;line.push(fit);cur+=fit.w+7}
+   if(!line.length)continue;
+   if(line.length>1){const l=line[line.length-1],left=hi-(l.x+l.w/2);
+    line.forEach((p,i)=>p.x+=left*i/(line.length-1))}else line[0].x=(lo+hi)/2;
+   line.forEach((p,i)=>{p.edge=(i==0&&outerL)||(i==line.length-1&&outerR);all.push(p)})
+   }
+  }
+ }
+ for(const p of all){p.rad=Math.min(1,Math.hypot(p.x/(16*SC),(p.y-CY)/(14.5*SC)));
+  p.c=mix(mix([148,0,23],[230,13,36],.25+.75*p.rad),[250,26,41],Math.random()*.35+(p.edge?.3:0));
+  p.dx=Math.random()*20-10}
+ const ang=p=>(Math.atan2(p.x,p.y-CY)+2*Math.PI)%(2*Math.PI);
+ return [...all.filter(p=>p.edge).sort((a,b)=>ang(a)-ang(b)),...all.filter(p=>!p.edge).sort((a,b)=>b.rad-a.rad)]
+}
+const items=build(),FLASH=[255,199,199];
+// pick a different heart word, containing the same letter, for every letter
+const K=1.5,used=[];
+msg.forEach((l,i)=>{
+ const free=items.filter(p=>!p.seed&&p.text.toLowerCase().includes(l.text));
+ // spread the chosen words across the heart
+ const gap=p=>Math.min(999,...used.map(u=>Math.hypot(u.x-p.x,u.y-p.y)));
+ const w=free.sort(()=>Math.random()-.5).slice(0,8).sort((a,b)=>gap(b)-gap(a))[0]||items[i];
+ const n=w.text.toLowerCase().indexOf(l.text);
+ g.font=font(w.size);
+ l.to=w;l.tx=w.x-w.w/2+g.measureText(w.text.slice(0,n)).width+g.measureText(w.text[n]||'').width/2;
+ w.seed=true;w.at=4000+i*140+1200;used.push(w)
+});
+const far=p=>Math.min(...used.map(u=>Math.hypot(u.x-p.x,u.y-p.y)));
+const rest=items.filter(p=>!p.seed).map(p=>[far(p),p]).sort((a,b)=>a[0]-b[0]);
+rest.forEach(([,p],i)=>p.at=7600+i*8000/rest.length);
+const END=17000;
+let start,last=0,glint=null;
+function draw(p,u,lit){
+ u=Math.min(1,u);if(u<=0)return;
+ const e=1-(1-u)**3,x=p.x+p.dx*(1-e),y=-p.y-34*(1-e);
+ g.font=font(p.size);g.fillStyle=rgb(p.c.map(v=>v*.3),e);g.fillText(p.text,p.x+2,-p.y+3);
+ g.font=font(p.size*1.1);g.fillStyle=rgb(p.c.map(v=>v*.25),e*e*.7);g.fillText(p.text,x,y);
+ const f=lit?.6:u>.55&&u<1?.75*Math.sin(Math.PI*(u-.55)/.45):0;
+ g.font=font(p.size);g.fillStyle=rgb(mix(p.c,FLASH,f),e**1.5);g.fillText(p.text,x,y)
+}
+function frame(t){
+ start??=t;const el=t-start;
+ g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,800,800);g.translate(400,400);
+ g.textAlign='center';g.textBaseline='middle';
+ if(el>11000&&t-last>140){glint=items[Math.random()*items.length|0];last=t}
+ if(el>END&&t-last>140){glint=items[Math.random()*items.length|0];last=t}
+ // heart words: seeded ones light up when their letter lands, the rest grow from them
+ items.forEach(p=>draw(p,p.seed?.55+(el-p.at)/1500:(el-p.at)/700,p===glint));
+ // the phrase, then each letter flies to its word
+ msg.forEach((l,i)=>{
+  const go=4000+i*140,q=Math.min(1,(el-go)/1200);
+  const from={...l,x:l.x*K,y:l.y*K,dx:l.dx,size:MS*K};
+  if(q<=0)return draw(from,(el-i*130)/700);
+  if(q>=1)return;
+  const m=q<.5?4*q*q*q:1-(-2*q+2)**3/2,w=l.to;
+  draw({text:l.text,dx:0,x:from.x+(l.tx-from.x)*m,y:from.y+(w.y-from.y)*m,
+   size:from.size+(w.size-from.size)*m,c:mix(mix(l.c,w.c,m),FLASH,.6*Math.sin(Math.PI*q))},1)
+ });
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
